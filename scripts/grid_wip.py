@@ -1,4 +1,7 @@
-"""Clue 3 (`wasd`) grid tracer -- WORK IN PROGRESS, NOT A RESULT.
+"""SUPERSEDED by scripts/clue3_grid.py, which carries the pixel-verified grid
+and re-derives every published structural fact from it. Kept only as history.
+
+Clue 3 (`wasd`) grid tracer -- WORK IN PROGRESS, NOT A RESULT.
 
 The clue is a 10x10 grid of (number, direction) cells with 4 numbered stars.
 Two worked examples are drawn in the sand of Beach.png:
