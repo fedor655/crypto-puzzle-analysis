@@ -39,32 +39,69 @@ ALPHA = string.ascii_lowercase
 def layouts():
     """How the two icon characters of a row sit against its digits."""
     for roworder in ((0, 1, 2), (2, 1, 0)):
-        for per in ("AB D", "D AB"):
+        for per in ("AB D", "D AB", "A D B", "B D A"):
             yield roworder, per
 
 
-def build(per, roworder, chars):
-    """chars is six characters, two per row in panel order."""
-    out = []
-    for n, i in enumerate(roworder):
-        a, b = chars[2 * i], chars[2 * i + 1]
+def template(per, roworder):
+    """The 20-character wonders string with the six icon slots left as '.'
+    Returns the string and the index of each slot, in panel order."""
+    out, slots = [], {}
+    pos = 0
+    for i in roworder:
         d = NUMS[i]
-        out.append(a + b + d if per == "AB D" else d + a + b)
-    return "".join(out)
+        pieces = {"AB D": [("s", 2 * i), ("s", 2 * i + 1), ("d", d)],
+                  "D AB": [("d", d), ("s", 2 * i), ("s", 2 * i + 1)],
+                  "A D B": [("s", 2 * i), ("d", d), ("s", 2 * i + 1)],
+                  "B D A": [("s", 2 * i + 1), ("d", d), ("s", 2 * i)]}[per]
+        for kind, v in pieces:
+            if kind == "d":
+                out.append(v)
+                pos += len(v)
+            else:
+                out.append(".")
+                slots[v] = pos
+                pos += 1
+    return "".join(out), [slots[k] for k in range(6)]
+
+
+def build(per, roworder, chars):
+    t, idx = template(per, roworder)
+    b = list(t)
+    for k, c in enumerate(chars):
+        b[idx[k]] = c
+    return "".join(b)
 
 
 def work(job):
+    """Poke the six free bytes straight into a 32-byte key buffer: the key
+    schedule is the only unavoidable cost, so nothing else should allocate."""
     chess, per, roworder, first = job
-    key0 = chess.encode()
-    new = AES.new
-    hits = []
-    n = 0
-    for rest in itertools.product(ALPHA, repeat=5):
-        chars = (first,) + rest
-        w = build(per, roworder, chars)
-        n += 1
-        if new(key0 + w.encode(), AES.MODE_CBC, IV).decrypt(CT)[8:] == PAD:
-            hits.append((chess, w))
+    t, idx = template(per, roworder)
+    key = bytearray(chess.encode() + t.encode())
+    off = 12
+    pos = [off + i for i in idx]
+    letters = [c.encode() for c in ALPHA]
+    # CBC on a single block is AES_dec(ct) XOR IV, so run ECB and compare the
+    # tail against the padding pre-XORed with the IV: one less wrapper per key.
+    want = bytes(a ^ b for a, b in zip(PAD, IV[8:]))
+    new, mode, ct = AES.new, AES.MODE_ECB, CT
+    key[pos[0]] = ord(first)
+    hits, n = [], 0
+    p1, p2, p3, p4, p5 = pos[1], pos[2], pos[3], pos[4], pos[5]
+    for c1 in letters:
+        key[p1] = c1[0]
+        for c2 in letters:
+            key[p2] = c2[0]
+            for c3 in letters:
+                key[p3] = c3[0]
+                for c4 in letters:
+                    key[p4] = c4[0]
+                    for c5 in letters:
+                        key[p5] = c5[0]
+                        n += 1
+                        if new(bytes(key), mode).decrypt(ct)[8:] == want:
+                            hits.append((chess, bytes(key)[12:].decode()))
     return hits, n
 
 
@@ -77,6 +114,7 @@ def main():
             for f in ALPHA]
     print(f"{len(CHESS)} chess readings x {len(list(layouts()))} layouts "
           f"x 26^6 = {len(CHESS) * len(list(layouts())) * 26 ** 6:,} pairs")
+    print("templates:", [template(per, ro)[0] for ro, per in layouts()][:4])
     print("sample wonders:", build("AB D", (0, 1, 2), "abcdef"))
     nproc = max(1, (os.cpu_count() or 4) - 1)
     tot, hits = 0, []
