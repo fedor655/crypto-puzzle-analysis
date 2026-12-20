@@ -31,15 +31,22 @@ import ptgkit                  # noqa: E402
 
 IV, CT, PAD = ptgkit.SEGMENTS[2][1], ptgkit.CT[2], ptgkit.PAD
 
-CHESS = ["Ng5Bd4Qb3Kc2", "re8ra7kb7nf6"]
+CHESS = (["Ng5Bd4Qb3Kc2", "re8ra7kb7nf6", "Kc2Qb3Bd4Ng5", "nf6kb7ra7re8",
+          "ng5bd4qb3kc2", "c7f7b6d6g6c3"]
+         if os.environ.get("PTG_ALPHA") == "digits"
+         else ["Ng5Bd4Qb3Kc2", "re8ra7kb7nf6"])
 NUMS = ["12772", "5210", "12061"]
-ALPHA = string.ascii_lowercase
+# PTG_ALPHA=digits runs the icons as digits (track numbers), 10^6 per layout;
+# the default runs them as letters, 26^6 per layout.
+ALPHA = ("0123456789" if os.environ.get("PTG_ALPHA") == "digits"
+         else string.ascii_lowercase)
 
 
 def layouts():
     """How the two icon characters of a row sit against its digits."""
     for roworder in ((0, 1, 2), (2, 1, 0)):
-        for per in ("AB D", "D AB", "A D B", "B D A"):
+        # "B D A" is the same template as "A D B" once every letter is tried
+        for per in ("AB D", "D AB", "A D B"):
             yield roworder, per
 
 
@@ -113,7 +120,8 @@ def main():
             for ro, per in layouts()
             for f in ALPHA]
     print(f"{len(CHESS)} chess readings x {len(list(layouts()))} layouts "
-          f"x 26^6 = {len(CHESS) * len(list(layouts())) * 26 ** 6:,} pairs")
+          f"x {len(ALPHA)}^6 = "
+          f"{len(CHESS) * len(list(layouts())) * len(ALPHA) ** 6:,} pairs")
     print("templates:", [template(per, ro)[0] for ro, per in layouts()][:4])
     print("sample wonders:", build("AB D", (0, 1, 2), "abcdef"))
     nproc = max(1, (os.cpu_count() or 4) - 1)
