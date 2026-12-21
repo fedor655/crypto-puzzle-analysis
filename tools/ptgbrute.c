@@ -343,22 +343,41 @@ int main(int argc, char **argv) {
                 wit_l, wit_r);
     }
 
-    /* The left side is materialised (it is the small, pinned one); the right
-     * side is streamed composition by composition, so a billion-string phrase
-     * space costs no memory. */
-    long nL = 0;
-    char *Lb = materialise(&left, &nL);
-    long ncR = 0;
-    Comp *cR = comps(&right, &ncR);
-    double nR = 0;
+    /* Whichever side has fewer candidates is materialised; the other is
+     * streamed composition by composition, so a billion-string phrase space
+     * costs no memory. */
+    long ncL = 0, ncR = 0;
+    Comp *cL = comps(&left, &ncL), *cR = comps(&right, &ncR);
+    double cntL = 0, cntR = 0;
+    for (long i = 0; i < ncL; i++) {
+        double t = 1;
+        for (int k = 0; k < left.nl; k++) t *= (double)left.L[k].count[cL[i].l[k]];
+        cntL += t;
+    }
     for (long i = 0; i < ncR; i++) {
         double t = 1;
         for (int k = 0; k < right.nl; k++) t *= (double)right.L[k].count[cR[i].l[k]];
-        nR += t;
+        cntR += t;
     }
-    fprintf(stderr, "left %ld x right %.5g (%ld length splits) = %.5g pairs\n",
-            nL, nR, ncR, (double)nL * nR);
-    if (!nL || nR == 0) { printf("TESTED 0\nHITS 0\n"); return 1; }
+    fprintf(stderr, "left %.5g x right %.5g = %.5g pairs\n",
+            cntL, cntR, cntL * cntR);
+    if (cntL == 0 || cntR == 0) { printf("TESTED 0\nHITS 0\n"); return 1; }
+    /* stream the bigger side */
+    int stream_right = (cntR >= cntL);
+    const Side *mat_side = stream_right ? &left : &right;
+    const Side *str_side = stream_right ? &right : &left;
+    Comp *cS = stream_right ? cR : cL;
+    long ncS = stream_right ? ncR : ncL;
+    if ((stream_right ? cntL : cntR) > 2.0e8) {
+        fprintf(stderr, "materialised side too large (%.3g)\n",
+                stream_right ? cntL : cntR);
+        return 2;
+    }
+    long nM = 0;
+    char *Mb = materialise(mat_side, &nM);
+    const int mat_off = stream_right ? 0 : S->left_len;
+    const int str_off = stream_right ? S->left_len : 0;
+    const int mat_len = mat_side->want, str_len = str_side->want;
 
 #ifdef _OPENMP
     if (threads > 0) omp_set_num_threads(threads);
@@ -377,8 +396,8 @@ int main(int argc, char **argv) {
 
 #define TEST_LEFTS                                                            \
     do {                                                                      \
-        for (long l = 0; l < nL; l++) {                                       \
-            memcpy(key, Lb + (size_t)l * LL, LL);                             \
+        for (long l = 0; l < nM; l++) {                                       \
+            memcpy(key + mat_off, Mb + (size_t)l * mat_len, mat_len);         \
             if (dec_hi64(key, CT) == target) {                                \
                 char ha[33], hb[33];                                          \
                 memcpy(ha, key, LL); ha[LL] = 0;                              \
@@ -390,33 +409,33 @@ int main(int argc, char **argv) {
         }                                                                     \
     } while (0)
 
-    for (long ci = 0; ci < ncR; ci++) {
-        const int l0 = cR[ci].l[0];
-        const List *A = &right.L[0];
+    for (long ci = 0; ci < ncS; ci++) {
+        const int l0 = cS[ci].l[0];
+        const List *A = &str_side->L[0];
         const long as = A->start[l0], an = A->count[l0];
-        const int nl = right.nl;
+        const int nl = str_side->nl;
 #pragma omp parallel for schedule(dynamic, 8) reduction(+:hits)
         for (long a = 0; a < an; a++) {
             unsigned char key[32];
-            memcpy(key + LL, A->w[as + a], l0);
+            memcpy(key + str_off, A->w[as + a], l0);
             if (nl == 1) { TEST_LEFTS; continue; }
-            const int l1 = cR[ci].l[1];
-            const List *B = &right.L[1];
+            const int l1 = cS[ci].l[1];
+            const List *B = &str_side->L[1];
             const long bs = B->start[l1], bn = B->count[l1];
             for (long b = 0; b < bn; b++) {
-                memcpy(key + LL + l0, B->w[bs + b], l1);
+                memcpy(key + str_off + l0, B->w[bs + b], l1);
                 if (nl == 2) { TEST_LEFTS; continue; }
-                const int l2 = cR[ci].l[2];
-                const List *C = &right.L[2];
+                const int l2 = cS[ci].l[2];
+                const List *C = &str_side->L[2];
                 const long cs = C->start[l2], cn = C->count[l2];
                 for (long c2 = 0; c2 < cn; c2++) {
-                    memcpy(key + LL + l0 + l1, C->w[cs + c2], l2);
+                    memcpy(key + str_off + l0 + l1, C->w[cs + c2], l2);
                     if (nl == 3) { TEST_LEFTS; continue; }
-                    const int l3 = cR[ci].l[3];
-                    const List *D = &right.L[3];
+                    const int l3 = cS[ci].l[3];
+                    const List *D = &str_side->L[3];
                     const long ds = D->start[l3], dn = D->count[l3];
                     for (long d2 = 0; d2 < dn; d2++) {
-                        memcpy(key + LL + l0 + l1 + l2, D->w[ds + d2], l3);
+                        memcpy(key + str_off + l0 + l1 + l2, D->w[ds + d2], l3);
                         TEST_LEFTS;
                     }
                 }
@@ -426,13 +445,13 @@ int main(int argc, char **argv) {
 #ifdef _OPENMP
             t1 = omp_get_wtime();
 #endif
-            fprintf(stderr, "  split %ld/%ld done  %.1f s\n", ci + 1, ncR, t1 - t0);
+            fprintf(stderr, "  split %ld/%ld done  %.1f s\n", ci + 1, ncS, t1 - t0);
         }
     }
 #ifdef _OPENMP
     t1 = omp_get_wtime();
 #endif
-    double pairs = (double)nL * nR;
+    double pairs = cntL * cntR;
     fprintf(stderr, "%.5g pairs in %.1f s  (%.3g keys/s)\n", pairs, t1 - t0,
             (t1 - t0) > 0 ? pairs / (t1 - t0) : 0.0);
     printf("TESTED %.0f\nHITS %ld\n", pairs, hits);
