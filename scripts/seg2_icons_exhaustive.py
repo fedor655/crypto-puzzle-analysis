@@ -44,6 +44,9 @@ ALPHA = ("0123456789" if os.environ.get("PTG_ALPHA") == "digits"
 
 def layouts():
     """How the two icon characters of a row sit against its digits."""
+    if os.environ.get("FOCUS"):
+        yield (0, 1, 2), "AB D"      # icon icon <number>, natural row order
+        return
     for roworder in ((0, 1, 2), (2, 1, 0)):
         # "B D A" is the same template as "A D B" once every letter is tried
         for per in ("AB D", "D AB", "A D B"):
