@@ -35,8 +35,7 @@ import ptgkit  # noqa: E402
 # two sand examples check out on length the same way: (1,4) is 6 right =
 # "sixright", 8 characters, drawn as an 8-character string; (3,0) is 8 down =
 # "eightdown", 9 characters, drawn as a 9-character string.
-WASD = ["fiveleft", "leftfive", "fivewest", "westfive",
-        "g0dcba-a", "godcba-a"]
+WASD = ['downfive', 'downfour', 'downnine', 'fivedown', 'fiveleft', 'fourdown', 'fourleft', 'leftfive', 'leftfour', 'leftnine', 'ninedown', 'nineleft', 'oneright', 'rightone', 'rightsix', 'righttwo', 'sixright', 'tworight']
 
 TOKENS = [
     # the two actors
