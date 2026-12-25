@@ -3,3 +3,6 @@ done base literal: 9061025 keys, 170s
 done base pearl_jp: 14638125 keys, 292s
 done base lennon_death: 20215225 keys, 447s
 done base lennon_birth: 25792375 keys, 602s
+done base imagine_us: 28425900 keys, 666s
+done base imagine_uk: 34003050 keys, 799s
+STOPPED by user before completion (6 of 10 bases done, 28.4M keys, 0 hits)
