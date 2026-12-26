@@ -1,0 +1,4 @@
+--- White to move; legal moves: 32; in check: False
+no forced mate within 4 moves
+--- Black to move; legal moves: 37; in check: False
+no forced mate within 4 moves
